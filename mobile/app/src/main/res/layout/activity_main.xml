@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="RoadPulse Sensor"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="16dp" />
+
+    <EditText
+        android:id="@+id/etServerUrl"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Server URL (e.g. https://...devtunnels.ms)"
+        android:inputType="textUri"
+        android:text="https://6zvthb8n-8000.inc1.devtunnels.ms"
+        android:layout_marginBottom="12dp" />
+
+    <EditText
+        android:id="@+id/etDeviceId"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Node ID (e.g. Node-1-Basavaraj)"
+        android:inputType="text"
+        android:text="Node-1-Basavaraj"
+        android:layout_marginBottom="16dp" />
+
+    <Button
+        android:id="@+id/btnToggle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Start Sensing"
+        android:layout_marginBottom="20dp" />
+
+    <TextView
+        android:id="@+id/tvTelemetry"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="50Hz Live: Z = 0.00 m/s² | Roll = 0.00 rad/s"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Idle. Ready to sense."
+        android:textSize="15sp" />
+
+</LinearLayout>
