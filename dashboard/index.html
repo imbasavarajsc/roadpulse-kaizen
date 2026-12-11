@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadPulse AI — Live Hazard & Ambulance Command</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { display: flex; height: 100vh; background: #0f172a; color: #f8fafc; overflow: hidden; }
+
+    /* Sidebar */
+    #sidebar {
+      width: 340px;
+      background: #1e293b;
+      border-right: 1px solid #334155;
+      display: flex;
+      flex-direction: column;
+      padding: 18px;
+      gap: 14px;
+      z-index: 1000;
+      overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; }
+    .brand h1 { font-size: 1.25rem; font-weight: 700; color: #38bdf8; }
+    .badge { font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; background: #0f172a; color: #4ade80; border: 1px solid #22c55e; }
+    .badge.offline { color: #f87171; border-color: #ef4444; }
+
+    .card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .card h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; margin-bottom: 8px; }
+
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-box { background: #1e293b; padding: 10px; border-radius: 8px; text-align: center; }
+    .stat-num { font-size: 1.4rem; font-weight: 700; }
+    .stat-label { font-size: 0.72rem; color: #94a3b8; }
+    .red { color: #f87171; }
+    .yellow { color: #facc15; }
+    .green { color: #4ade80; }
+
+    /* Ambulance Status */
+    #route-status {
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid #22c55e;
+      color: #4ade80;
+    }
+    #route-status.detour {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: #ef4444;
+      color: #fca5a5;
+    }
+
+    /* Controls */
+    .btn-group { display: flex; flex-direction: column; gap: 8px; }
+    button {
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-pothole { background: #ef4444; color: #fff; }
+    .btn-breaker { background: #eab308; color: #0f172a; }
+    .btn-reset { background: #334155; color: #f8fafc; }
+
+    /* Legend */
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; margin-bottom: 6px; color: #cbd5e1; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+    /* Map */
+    #map { flex: 1; height: 100%; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand">
+      <h1>RoadPulse AI</h1>
+      <span id="conn-badge" class="badge">LIVE · 2s</span>
+    </div>
+
+    <div class="card">
+      <h3>Live Telemetry (Mysuru)</h3>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div id="stat-potholes" class="stat-num red">0</div>
+          <div class="stat-label">Potholes</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-breakers" class="stat-num yellow">0</div>
+          <div class="stat-label">Speed Breakers</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Ambulance Smooth-Corridor</h3>
+      <div id="route-status">CORRIDOR CLEAR — Direct Route Active</div>
+    </div>
+
+    <div class="card">
+      <h3>1-Click Demo Simulator</h3>
+      <div class="btn-group">
+        <button class="btn-pothole" onclick="simulateHazard('pothole')">
+          + Simulate Pothole Hit (Main Road)
+        </button>
+        <button class="btn-breaker" onclick="simulateHazard('speed_breaker')">
+          + Simulate Speed Breaker
+        </button>
+        <button class="btn-reset" onclick="resetDemo()">
+          Reset All Hazards
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Map Legend</h3>
+      <div class="legend-item"><span class="dot" style="background:#ef4444;"></span> Pothole (Solid = Confirmed)</div>
+      <div class="legend-item"><span class="dot" style="background:#eab308;"></span> Speed Breaker</div>
+      <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> Active Ambulance Route</div>
+      <div class="legend-item"><span class="dot" style="background:#f87171;"></span> Blocked Hazard Corridor</div>
+    </div>
+  </aside>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API_BASE = "http://localhost:8000";
+
+    // Center on Mysuru (12.3365, 76.6188)
+    const map = L.map("map").setView([12.3365, 76.6188], 16);
+
+    // Fixed map tiles (CARTO Voyager — works without 403 block)
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const hazardLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+
+    // Sample Ambulance Corridor in Mysuru passing through (12.3365, 76.6188)
+    const START_PT = [12.3342, 76.6158];
+    const END_PT = [12.3388, 76.6218];
+
+    const DIRECT_ROUTE = [
+      START_PT,
+      [12.3354, 76.6173],
+      [12.3365, 76.6188], // Hazard hotspot
+      [12.3376, 76.6203],
+      END_PT,
+    ];
+
+    const DETOUR_ROUTE = [
+      START_PT,
+      [12.3340, 76.6185],
+      [12.3352, 76.6212],
+      [12.3372, 76.6224],
+      END_PT,
+    ];
+
+    // Pin Ambulance Start & Hospital End
+    L.marker(START_PT).addTo(map).bindPopup("<b>Ambulance Dispatch</b>");
+    L.marker(END_PT).addTo(map).bindPopup("<b>Emergency Hospital</b>");
+
+    function updateAmbulanceRoute(hazards) {
+      routeLayer.clearLayers();
+
+      // Check if any confirmed severe pothole is near the direct corridor midpoint
+      const blockingPothole = hazards.find((h) => {
+        if (h.type !== "pothole") return false;
+        const isSevereOrConfirmed = h.confirmed || h.severity >= 0.6;
+        const dist = Math.hypot(h.lat - 12.3365, h.lng - 76.6188);
+        return isSevereOrConfirmed && dist < 0.0018;
+      });
+
+      const statusEl = document.getElementById("route-status");
+
+      if (blockingPothole) {
+        // Dashed red line for blocked corridor
+        L.polyline(DIRECT_ROUTE, {
+          color: "#ef4444",
+          weight: 4,
+          dashArray: "8, 8",
+          opacity: 0.75,
+        }).addTo(routeLayer);
+
+        // Solid green smooth-corridor detour
+        L.polyline(DETOUR_ROUTE, {
+          color: "#22c55e",
+          weight: 6,
+          opacity: 0.95,
+        }).addTo(routeLayer);
+
+        statusEl.className = "detour";
+        statusEl.innerText = "DETOUR ACTIVE — Avoiding Confirmed Severe Pothole";
+      } else {
+        // Clear direct route
+        L.polyline(DIRECT_ROUTE, {
+          color: "#22c55e",
+          weight: 6,
+          opacity: 0.9,
+        }).addTo(routeLayer);
+
+        statusEl.className = "";
+        statusEl.innerText = "CORRIDOR CLEAR — Direct Route Active";
+      }
+    }
+
+    async function fetchHazards() {
+      const badge = document.getElementById("conn-badge");
+      try {
+        const res = await fetch(`${API_BASE}/api/hazards`);
+        const data = await res.json();
+        const hazards = data.hazards || [];
+
+        badge.className = "badge";
+        badge.innerText = "LIVE · 2s";
+
+        hazardLayer.clearLayers();
+        let potholeCount = 0;
+        let breakerCount = 0;
+
+        hazards.forEach((h) => {
+          const isPothole = h.type === "pothole";
+          if (isPothole) potholeCount++;
+          else breakerCount++;
+
+          const color = isPothole ? "#ef4444" : "#eab308";
+
+          L.circleMarker([h.lat, h.lng], {
+            radius: h.confirmed ? 11 : 8,
+            color: "#ffffff",
+            weight: h.confirmed ? 2.5 : 1,
+            fillColor: color,
+            fillOpacity: h.confirmed ? 0.95 : 0.6,
+          })
+            .bindPopup(
+              `<b>${isPothole ? "Pothole" : "Speed Breaker"}</b><br/>
+               Severity: <b>${h.severity}</b><br/>
+               Reports: <b>${h.report_count}</b><br/>
+               Status: <b>${h.confirmed ? "Confirmed (Crowd)" : "Unconfirmed"}</b>`
+            )
+            .addTo(hazardLayer);
+        });
+
+        document.getElementById("stat-potholes").innerText = potholeCount;
+        document.getElementById("stat-breakers").innerText = breakerCount;
+
+        updateAmbulanceRoute(hazards);
+      } catch (err) {
+        badge.className = "badge offline";
+        badge.innerText = "BACKEND OFFLINE";
+      }
+    }
+
+    // Demo helper: sends exact JSON contract to POST /api/sensor-window
+    let simCounter = 1;
+    async function simulateHazard(type) {
+      const isPothole = type === "pothole";
+      const payload = {
+        device_id: `demo_phone_${simCounter++}`,
+        lat: isPothole ? 12.3365 : 12.3358 + (Math.random() - 0.5) * 0.001,
+        lng: isPothole ? 76.6188 : 76.6178 + (Math.random() - 0.5) * 0.001,
+        speed_kmh: isPothole ? 32.0 : 18.0,
+        // Pothole: drop DOWN first (- then +) | Speed breaker: push UP first (+ then -)
+        z_accel: isPothole ? [0.1, -3.8, 2.4, 0.2] : [0.1, 3.1, -2.0, 0.1],
+        gyro_roll: isPothole ? [0.05, 0.65, -0.45, 0.02] : [0.02, 0.12, -0.1, 0.01],
+        timestamp: Math.floor(Date.now() / 1000),
+      };
+
+      await fetch(`${API_BASE}/api/sensor-window`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      fetchHazards();
+    }
+
+    async function resetDemo() {
+      await fetch(`${API_BASE}/api/demo/reset`, { method: "POST" });
+      fetchHazards();
+    }
+
+    // Poll every 2 seconds
+    fetchHazards();
+    setInterval(fetchHazards, 2000);
+  </script>
+</body>
+</html>
