@@ -40,20 +40,21 @@ def classify_window(z: List[float], gyro: List[float], speed: float):
     roll_peak = float(np.max(np.abs(gyro))) if gyro else 0.0
     amp = max_val - min_val
 
-    if amp < 2.0 and jerk < 1.2:
+    # Sensitive limits so small shakes are detected
+    if amp < 0.8 and jerk < 0.5:
         return "noise", 0.0
 
     # Pothole: wheel drops DOWN first (- then +)
-    if min_idx < max_idx and min_val < -1.2:
-        sev = min(1.0, round((abs(min_val) + jerk * 0.4 + roll_peak * 0.5) / 8.0, 2))
+    if min_idx < max_idx and min_val < -0.5:
+        sev = min(1.0, round((abs(min_val) + jerk * 0.4 + roll_peak * 0.5) / 5.0, 2))
         return "pothole", sev
 
     # Speed breaker: wheel pushes UP first (+ then -)
-    if max_idx < min_idx and max_val > 1.2:
-        sev = min(1.0, round((max_val + jerk * 0.2) / 8.0, 2))
+    if max_idx < min_idx and max_val > 0.5:
+        sev = min(1.0, round((max_val + jerk * 0.2) / 5.0, 2))
         return "speed_breaker", sev
 
-    return ("pothole" if jerk > 2.5 else "noise"), round(min(1.0, amp / 10.0), 2)
+    return ("pothole" if jerk > 0.8 else "noise"), round(min(1.0, amp / 6.0), 2)
 
 
 def recluster_hazards():
@@ -104,6 +105,7 @@ def ingest_window(data: SensorWindow):
         recluster_hazards()
     return {
         "classified_as": label,
+        "hazard_type": label,
         "severity": sev,
         "total_hazards": len(clustered_hazards),
     }
