@@ -1,88 +1,233 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RoadPulse AI — Live Hazard & Ambulance Command</title>
+  <title>RoadPulse AI — Smart City Command Center</title>
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
   />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { display: flex; height: 100vh; background: #0f172a; color: #f8fafc; overflow: hidden; }
+    body { display: flex; height: 100vh; background: #020617; color: #f8fafc; overflow: hidden; }
 
     /* Sidebar */
     #sidebar {
-      width: 340px;
-      background: #1e293b;
-      border-right: 1px solid #334155;
+      width: 370px;
+      background: #0f172a;
+      border-right: 1px solid #1e293b;
       display: flex;
       flex-direction: column;
-      padding: 18px;
-      gap: 14px;
+      padding: 14px;
+      gap: 10px;
       z-index: 1000;
       overflow-y: auto;
     }
     .brand { display: flex; align-items: center; justify-content: space-between; }
-    .brand h1 { font-size: 1.25rem; font-weight: 700; color: #38bdf8; }
-    .badge { font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; background: #0f172a; color: #4ade80; border: 1px solid #22c55e; }
-    .badge.offline { color: #f87171; border-color: #ef4444; }
+    .brand h1 { font-size: 1.25rem; font-weight: 800; color: #38bdf8; letter-spacing: -0.02em; }
+    .badge { font-size: 0.7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid #22c55e; }
+    .badge.offline { background: rgba(239, 68, 68, 0.12); color: #f87171; border-color: #ef4444; }
 
     .card {
-      background: #0f172a;
+      background: #1e293b;
       border: 1px solid #334155;
       border-radius: 10px;
-      padding: 12px;
+      padding: 11px;
     }
-    .card h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; margin-bottom: 8px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+    .card h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
 
-    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .stat-box { background: #1e293b; padding: 10px; border-radius: 8px; text-align: center; }
-    .stat-num { font-size: 1.4rem; font-weight: 700; }
-    .stat-label { font-size: 0.72rem; color: #94a3b8; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .stat-box { background: #0f172a; padding: 7px 4px; border-radius: 8px; text-align: center; border: 1px solid #1e293b; }
+    .stat-num { font-size: 1.2rem; font-weight: 800; }
+    .stat-label { font-size: 0.64rem; color: #94a3b8; margin-top: 2px; }
     .red { color: #f87171; }
     .yellow { color: #facc15; }
     .green { color: #4ade80; }
+    .cyan { color: #38bdf8; }
+    .purple { color: #c084fc; }
+    .emerald { color: #34d399; }
+
+    /* Live Seismograph */
+    #seismo-canvas {
+      width: 100%;
+      height: 78px;
+      background: #020617;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      display: block;
+    }
+    .seismo-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: #cbd5e1;
+      margin-top: 5px;
+    }
 
     /* Ambulance Status */
     #route-status {
-      padding: 10px;
+      padding: 9px;
       border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      background: rgba(34, 197, 94, 0.15);
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: rgba(34, 197, 94, 0.14);
       border: 1px solid #22c55e;
       color: #4ade80;
     }
     #route-status.detour {
-      background: rgba(239, 68, 68, 0.15);
+      background: rgba(239, 68, 68, 0.18);
       border-color: #ef4444;
       color: #fca5a5;
+      animation: borderPulse 1.5s infinite;
+    }
+    @keyframes borderPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+      50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
     }
 
     /* Controls */
-    .btn-group { display: flex; flex-direction: column; gap: 8px; }
+    .btn-group { display: flex; flex-direction: column; gap: 6px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     button {
-      padding: 9px 12px;
+      padding: 8px 10px;
       border: none;
       border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 600;
+      font-size: 0.78rem;
+      font-weight: 700;
       cursor: pointer;
-      transition: opacity 0.15s;
+      transition: transform 0.1s, opacity 0.15s;
     }
-    button:hover { opacity: 0.9; }
+    button:hover { opacity: 0.92; }
+    button:active { transform: scale(0.98); }
     .btn-pothole { background: #ef4444; color: #fff; }
     .btn-breaker { background: #eab308; color: #0f172a; }
+    .btn-drop { background: #9333ea; color: #fff; }
+    .btn-csv { background: #0284c7; color: #fff; }
     .btn-reset { background: #334155; color: #f8fafc; }
+    .btn-shield { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; }
+    .btn-shield.active { background: rgba(147, 51, 234, 0.25); color: #e9d5ff; border: 1px solid #a855f7; }
+    .btn-ticket {
+      margin-top: 8px;
+      width: 100%;
+      background: #0284c7;
+      color: #fff;
+      padding: 6px 10px;
+      font-size: 0.75rem;
+      border-radius: 6px;
+    }
 
     /* Legend */
-    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; margin-bottom: 6px; color: #cbd5e1; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; margin-bottom: 4px; color: #cbd5e1; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
-    /* Map */
-    #map { flex: 1; height: 100%; }
+    /* Map & Dark-Mode Filter */
+    #map { flex: 1; height: 100%; background: #020617; }
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+    }
+
+    /* Pulsing Radar Marker */
+    .radar-pin {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ef4444;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px #ef4444;
+      position: relative;
+    }
+    .radar-pin::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 2px solid #ef4444;
+      animation: radarRipple 1.6s infinite ease-out;
+    }
+    @keyframes radarRipple {
+      0% { transform: scale(0.6); opacity: 1; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    /* Toast Alert */
+    #toast-container {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: rgba(15, 23, 42, 0.96);
+      border-left: 4px solid #ef4444;
+      border-top: 1px solid #334155;
+      border-right: 1px solid #334155;
+      border-bottom: 1px solid #334155;
+      color: #f8fafc;
+      padding: 11px 15px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      animation: slideIn 0.25s ease-out;
+    }
+    .toast.breaker { border-left-color: #eab308; }
+    .toast.blocked { border-left-color: #a855f7; }
+    .toast.repaired { border-left-color: #22c55e; }
+    @keyframes slideIn {
+      from { transform: translateX(40px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    /* Civic Work Order Modal */
+    #ticket-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      z-index: 3000;
+      align-items: center;
+      justify-content: center;
+    }
+    #ticket-modal.open { display: flex; }
+    .ticket-box {
+      background: #0f172a;
+      border: 1px solid #38bdf8;
+      border-radius: 12px;
+      width: 430px;
+      max-width: 92vw;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    }
+    .ticket-header {
+      border-bottom: 1px solid #334155;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ticket-header h2 { font-size: 1rem; color: #38bdf8; }
+    .ticket-row { display: flex; justify-content: space-between; font-size: 0.84rem; padding: 6px 0; border-bottom: 1px dashed #1e293b; }
+    .ticket-row span:first-child { color: #94a3b8; }
+    .ticket-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .ticket-actions-row { display: flex; gap: 8px; }
+    .ticket-actions-row button, .ticket-actions-row a { flex: 1; text-align: center; text-decoration: none; }
+    .btn-maps {
+      display: inline-block;
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #0284c7;
+      color: #fff;
+    }
+    .btn-resolve { background: #16a34a; color: #fff; }
   </style>
 </head>
 <body>
@@ -93,7 +238,9 @@
     </div>
 
     <div class="card">
-      <h3>Live Telemetry (Mysuru)</h3>
+      <div class="card-header">
+        <h3>Command Telemetry (Mysuru)</h3>
+      </div>
       <div class="stats-grid">
         <div class="stat-box">
           <div id="stat-potholes" class="stat-num red">0</div>
@@ -101,8 +248,36 @@
         </div>
         <div class="stat-box">
           <div id="stat-breakers" class="stat-num yellow">0</div>
-          <div class="stat-label">Speed Breakers</div>
+          <div class="stat-label">Breakers</div>
         </div>
+        <div class="stat-box">
+          <div id="stat-verified" class="stat-num green">0</div>
+          <div class="stat-label">DBSCAN</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-blocked" class="stat-num purple">0</div>
+          <div class="stat-label">Fakes Blocked</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-repaired" class="stat-num emerald">0</div>
+          <div class="stat-label">Repaired</div>
+        </div>
+        <div class="stat-box">
+          <div id="stat-nodes" class="stat-num cyan">0</div>
+          <div class="stat-label">Nodes</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Live Z-Axis Seismograph</h3>
+        <span id="seismo-device" style="font-size:0.68rem;color:#38bdf8;">Idle</span>
+      </div>
+      <canvas id="seismo-canvas" width="300" height="78"></canvas>
+      <div class="seismo-meta">
+        <span>Peak Z: <b id="seismo-peak">0.00 m/s²</b></span>
+        <span>Class: <b id="seismo-class" style="color:#4ade80;">IDLE</b></span>
       </div>
     </div>
 
@@ -112,13 +287,28 @@
     </div>
 
     <div class="card">
-      <h3>1-Click Demo Simulator</h3>
+      <div class="card-header">
+        <h3>Anti-Fake-Pulse Shield</h3>
+      </div>
       <div class="btn-group">
-        <button class="btn-pothole" onclick="simulateHazard('pothole')">
-          + Simulate Pothole Hit (Main Road)
+        <button id="btn-speed-gate" class="btn-shield" onclick="toggleSpeedGate()">
+          Speed-Gate (≥8 km/h): OFF (Indoor Demo)
         </button>
-        <button class="btn-breaker" onclick="simulateHazard('speed_breaker')">
-          + Simulate Speed Breaker
+        <button class="btn-drop" onclick="simulatePhoneDrop()">
+          Test Phone Drop Filter (Should Block)
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>MCC Municipal & Demo Controls</h3>
+      <div class="btn-group">
+        <div class="btn-row">
+          <button class="btn-pothole" onclick="simulateHazard('pothole')">+ Pothole</button>
+          <button class="btn-breaker" onclick="simulateHazard('speed_breaker')">+ Breaker</button>
+        </div>
+        <button class="btn-csv" onclick="exportMCCReport()">
+          Export MCC Repair CSV Report
         </button>
         <button class="btn-reset" onclick="resetDemo()">
           Reset All Hazards
@@ -128,23 +318,47 @@
 
     <div class="card">
       <h3>Map Legend</h3>
-      <div class="legend-item"><span class="dot" style="background:#ef4444;"></span> Pothole (Solid = Confirmed)</div>
+      <div class="legend-item"><span class="dot" style="background:#ef4444;box-shadow:0 0 6px #ef4444;"></span> Crowd-Verified Pothole (Radar)</div>
       <div class="legend-item"><span class="dot" style="background:#eab308;"></span> Speed Breaker</div>
-      <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> Active Ambulance Route (Real Road)</div>
-      <div class="legend-item"><span class="dot" style="background:#f87171;"></span> Blocked Hazard Corridor</div>
+      <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> Active Ambulance Route (OSRM)</div>
     </div>
   </aside>
 
   <div id="map"></div>
+  <div id="toast-container"></div>
+
+  <!-- Municipal Repair Ticket Modal -->
+  <div id="ticket-modal">
+    <div class="ticket-box">
+      <div class="ticket-header">
+        <h2>MCC Civic Work Order</h2>
+        <span id="t-priority" class="badge">HIGH</span>
+      </div>
+      <div class="ticket-row"><span>Ticket ID</span><b id="t-id">MCC-RP-001</b></div>
+      <div class="ticket-row"><span>Hazard Type</span><b id="t-type">Pothole</b></div>
+      <div class="ticket-row"><span>GPS Coordinates</span><b id="t-coords">12.3365, 76.6188</b></div>
+      <div class="ticket-row"><span>Severity Score</span><b id="t-sev">8.5 / 10</b></div>
+      <div class="ticket-row"><span>DBSCAN Verification</span><b id="t-verify">Crowd-Verified</b></div>
+      <div class="ticket-row"><span>Assigned Zone</span><b>Mysuru City Corp — Ward 18</b></div>
+      <div class="ticket-actions">
+        <div class="ticket-actions-row">
+          <a id="t-maps-link" class="btn-maps" href="#" target="_blank">Navigate Crew (Google Maps)</a>
+          <button class="btn-resolve" onclick="markAsRepaired()">Mark as Repaired</button>
+        </div>
+        <div class="ticket-actions-row">
+          <button class="btn-reset" onclick="window.print()">Print / Save PDF</button>
+          <button class="btn-reset" onclick="closeTicket()">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const API_BASE = "http://localhost:8000";
 
-    // Center on Mysuru (Vijayanagar / Gokulam)
     const map = L.map("map").setView([12.3365, 76.6188], 15);
 
-    // Esri World Street Map — free, no API key required
     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
       attribution: "Tiles &copy; Esri",
       maxZoom: 19,
@@ -153,21 +367,101 @@
     const hazardLayer = L.layerGroup().addTo(map);
     const routeLayer = L.layerGroup().addTo(map);
 
-    // Ambulance Start & Emergency Hospital on real Mysuru roads
     const START_PT = [12.3342, 76.6158];
-    const HOTSPOT_PT = [12.3365, 76.6188]; // Main road hazard point
-    const DETOUR_VIA = [12.3335, 76.6215]; // Alternate smooth road via Gokulam side
+    const HOTSPOT_PT = [12.3365, 76.6188];
+    const DETOUR_VIA = [12.3335, 76.6215];
     const END_PT = [12.3388, 76.6218];
 
-    // Pin Ambulance Start & Hospital End
     L.marker(START_PT).addTo(map).bindPopup("<b>Ambulance Dispatch (Start)</b>");
     L.marker(END_PT).addTo(map).bindPopup("<b>Emergency Hospital (Destination)</b>");
 
-    // Store real road-snapped routes from OSRM
     let directRoadCoords = [START_PT, HOTSPOT_PT, END_PT];
     let detourRoadCoords = [START_PT, DETOUR_VIA, END_PT];
+    let lastRawReports = 0;
+    let lastBlockedFakes = 0;
+    let lastHazardsSignature = "";
+    let cachedHazards = [];
+    let activeTicketId = null;
 
-    // Fetch real driving route along actual streets using OSRM
+    function playAlertPing(freq = 780) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.22);
+      } catch (e) {}
+    }
+
+    function showToast(title, subtitle, type = "pothole") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = `toast ${type}`;
+      el.innerHTML = `<strong>${title}</strong><div style="font-size:0.74rem;color:#94a3b8;margin-top:2px;">${subtitle}</div>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function drawSeismograph(telemetry) {
+      const canvas = document.getElementById("seismo-canvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      const mid = h / 2;
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, mid);
+      ctx.lineTo(w, mid);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.35)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, mid - 20);
+      ctx.lineTo(w, mid - 20);
+      ctx.moveTo(0, mid + 20);
+      ctx.lineTo(w, mid + 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const data = telemetry.z_accel && telemetry.z_accel.length ? telemetry.z_accel : [0, 0];
+      const cls = telemetry.classified_as || "idle";
+      ctx.strokeStyle =
+        cls === "pothole" ? "#ef4444" :
+        cls === "speed_breaker" ? "#facc15" :
+        cls.startsWith("rejected") ? "#a855f7" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      data.forEach((val, idx) => {
+        const x = (idx / Math.max(1, data.length - 1)) * w;
+        const clamped = Math.max(-5, Math.min(5, val));
+        const y = mid - (clamped / 5) * (h * 0.42);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      document.getElementById("seismo-device").innerText = telemetry.device_id || "Idle";
+      document.getElementById("seismo-peak").innerText = `${telemetry.peak_z || 0} m/s²`;
+      const clsEl = document.getElementById("seismo-class");
+      clsEl.innerText = cls.replace("_", " ").toUpperCase();
+      clsEl.style.color =
+        cls === "pothole" ? "#f87171" :
+        cls === "speed_breaker" ? "#facc15" :
+        cls.startsWith("rejected") ? "#c084fc" : "#4ade80";
+    }
+
     async function fetchRoadRoute(waypoints) {
       const coordStr = waypoints.map((pt) => `${pt[1]},${pt[0]}`).join(";");
       const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
@@ -175,25 +469,21 @@
         const res = await fetch(url);
         const data = await res.json();
         if (data.routes && data.routes.length > 0) {
-          // Convert GeoJSON [lng, lat] to Leaflet [lat, lng]
           return data.routes[0].geometry.coordinates.map((c) => [c[1], c[0]]);
         }
-      } catch (e) {
-        console.warn("OSRM routing fallback used:", e);
-      }
+      } catch (e) {}
       return waypoints;
     }
 
     async function loadRealRoutes() {
       directRoadCoords = await fetchRoadRoute([START_PT, HOTSPOT_PT, END_PT]);
       detourRoadCoords = await fetchRoadRoute([START_PT, DETOUR_VIA, END_PT]);
+      lastHazardsSignature = "";
       fetchHazards();
     }
 
     function updateAmbulanceRoute(hazards) {
       routeLayer.clearLayers();
-
-      // Check if any confirmed severe pothole is near the direct corridor hotspot
       const blockingPothole = hazards.find((h) => {
         if (h.type !== "pothole") return false;
         const isSevereOrConfirmed = h.confirmed || h.severity >= 0.6;
@@ -202,37 +492,73 @@
       });
 
       const statusEl = document.getElementById("route-status");
-
       if (blockingPothole) {
-        // Dashed red line along the blocked road
-        L.polyline(directRoadCoords, {
-          color: "#ef4444",
-          weight: 5,
-          dashArray: "8, 8",
-          opacity: 0.8,
-        }).addTo(routeLayer);
-
-        // Solid green smooth-corridor detour along real alternate roads
-        L.polyline(detourRoadCoords, {
-          color: "#22c55e",
-          weight: 6,
-          opacity: 0.95,
-        }).addTo(routeLayer);
-
+        L.polyline(directRoadCoords, { color: "#ef4444", weight: 5, dashArray: "8, 8", opacity: 0.85 }).addTo(routeLayer);
+        L.polyline(detourRoadCoords, { color: "#22c55e", weight: 6, opacity: 0.95 }).addTo(routeLayer);
         statusEl.className = "detour";
         statusEl.innerText = "DETOUR ACTIVE — Rerouted Along Smooth Roads";
       } else {
-        // Clear direct driving route along real roads
-        L.polyline(directRoadCoords, {
-          color: "#22c55e",
-          weight: 6,
-          opacity: 0.95,
-        }).addTo(routeLayer);
-
+        L.polyline(directRoadCoords, { color: "#22c55e", weight: 6, opacity: 0.95 }).addTo(routeLayer);
         statusEl.className = "";
         statusEl.innerText = "CORRIDOR CLEAR — Direct Road Route Active";
       }
     }
+
+    window.openTicket = function (hazardId) {
+      const h = cachedHazards.find((item) => item.id === hazardId);
+      if (!h) return;
+      activeTicketId = h.id;
+      document.getElementById("t-id").innerText = `MCC-RP-${String(h.id + 101)}`;
+      document.getElementById("t-type").innerText = h.type === "pothole" ? "Deep Pothole" : "Unmarked Speed Breaker";
+      document.getElementById("t-coords").innerText = `${h.lat}, ${h.lng}`;
+      document.getElementById("t-sev").innerText = `${h.severity_10 || (h.severity * 10).toFixed(1)} / 10`;
+      document.getElementById("t-verify").innerText = h.confirmed ? `Crowd-Verified (${h.report_count} hits)` : `Pending (1 hit)`;
+      document.getElementById("t-maps-link").href = `https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}`;
+
+      const prio = document.getElementById("t-priority");
+      prio.innerText = h.priority || "HIGH";
+      prio.className = h.priority === "CRITICAL" ? "badge offline" : "badge";
+      document.getElementById("ticket-modal").classList.add("open");
+    };
+
+    window.closeTicket = function () {
+      document.getElementById("ticket-modal").classList.remove("open");
+      activeTicketId = null;
+    };
+
+    window.markAsRepaired = async function () {
+      if (activeTicketId === null) return;
+      await fetch(`${API_BASE}/api/hazards/${activeTicketId}/resolve`, { method: "POST" });
+      showToast("Hazard Marked as Repaired", "MCC work order closed & corridor updated.", "repaired");
+      closeTicket();
+      fetchHazards();
+    };
+
+    window.toggleSpeedGate = async function () {
+      await fetch(`${API_BASE}/api/config/speed-gate`, { method: "POST" });
+      fetchHazards();
+    };
+
+    window.exportMCCReport = function () {
+      if (!cachedHazards.length) {
+        showToast("No Hazards to Export", "Detect or simulate a hazard first.", "breaker");
+        return;
+      }
+      const sorted = [...cachedHazards].sort((a, b) => (b.severity_10 || 0) - (a.severity_10 || 0));
+      let csv = "Ticket_ID,Hazard_Type,Priority,Severity_10,DBSCAN_Confirmed,Reports,Latitude,Longitude,Google_Maps_Link\n";
+      sorted.forEach((h) => {
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}`;
+        csv += `MCC-RP-${h.id + 101},${h.type},${h.priority},${h.severity_10},${h.confirmed},${h.report_count},${h.lat},${h.lng},${mapsUrl}\n`;
+      });
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `MCC_RoadPulse_Repair_Report.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("MCC CSV Report Downloaded", "Ready to open in Excel for city engineers.", "repaired");
+    };
 
     async function fetchHazards() {
       const badge = document.getElementById("conn-badge");
@@ -240,48 +566,99 @@
         const res = await fetch(`${API_BASE}/api/hazards`);
         const data = await res.json();
         const hazards = data.hazards || [];
+        const stats = data.stats || {};
+        const telemetry = data.latest_telemetry || {};
+        cachedHazards = hazards;
 
         badge.className = "badge";
         badge.innerText = "LIVE · 0.5s";
 
-        hazardLayer.clearLayers();
-        let potholeCount = 0;
-        let breakerCount = 0;
+        const sgBtn = document.getElementById("btn-speed-gate");
+        if (stats.speed_gate_enabled) {
+          sgBtn.className = "btn-shield active";
+          sgBtn.innerText = "Speed-Gate (≥8 km/h): ON (Real-Road Mode)";
+        } else {
+          sgBtn.className = "btn-shield";
+          sgBtn.innerText = "Speed-Gate (≥8 km/h): OFF (Indoor Demo)";
+        }
 
-        hazards.forEach((h) => {
-          const isPothole = h.type === "pothole";
-          if (isPothole) potholeCount++;
-          else breakerCount++;
+        if ((stats.raw_reports || 0) > lastRawReports) {
+          const isPot = telemetry.classified_as === "pothole";
+          playAlertPing(isPot ? 780 : 520);
+          showToast(
+            isPot ? "Pothole Detected" : "Speed Breaker Detected",
+            `Node: ${telemetry.device_id} | Severity: ${telemetry.severity_10}/10`,
+            isPot ? "pothole" : "breaker"
+          );
+        }
+        lastRawReports = stats.raw_reports || 0;
 
-          const color = isPothole ? "#ef4444" : "#eab308";
+        if ((stats.blocked_fakes || 0) > lastBlockedFakes) {
+          playAlertPing(300);
+          const reason = telemetry.classified_as === "rejected_drop"
+            ? "Gyroscope detected phone tumble/drop"
+            : "Vehicle stationary (< 8 km/h Speed-Gate)";
+          showToast("Fake Pulse Blocked!", reason, "blocked");
+        }
+        lastBlockedFakes = stats.blocked_fakes || 0;
 
-          L.circleMarker([h.lat, h.lng], {
-            radius: h.confirmed ? 11 : 8,
-            color: "#ffffff",
-            weight: h.confirmed ? 2.5 : 1,
-            fillColor: color,
-            fillOpacity: h.confirmed ? 0.95 : 0.6,
-          })
-            .bindPopup(
-              `<b>${isPothole ? "Pothole" : "Speed Breaker"}</b><br/>
-               Severity: <b>${h.severity}</b><br/>
-               Reports: <b>${h.report_count}</b><br/>
-               Status: <b>${h.confirmed ? "Confirmed (Crowd)" : "Unconfirmed"}</b>`
-            )
-            .addTo(hazardLayer);
-        });
+        drawSeismograph(telemetry);
 
-        document.getElementById("stat-potholes").innerText = potholeCount;
-        document.getElementById("stat-breakers").innerText = breakerCount;
+        // Only redraw map markers when hazards actually change (keeps popups open!)
+        const sig = JSON.stringify(hazards);
+        if (sig !== lastHazardsSignature) {
+          lastHazardsSignature = sig;
+          hazardLayer.clearLayers();
+          let potholeCount = 0;
+          let breakerCount = 0;
 
-        updateAmbulanceRoute(hazards);
+          hazards.forEach((h) => {
+            const isPothole = h.type === "pothole";
+            if (isPothole) potholeCount++;
+            else breakerCount++;
+
+            const sev10 = h.severity_10 || (h.severity * 10).toFixed(1);
+            const popupHtml = `
+              <div style="min-width:195px;font-family:Segoe UI,sans-serif;">
+                <b style="font-size:14px;">${isPothole ? "Pothole" : "Speed Breaker"}</b>
+                <span style="float:right;font-weight:700;color:${isPothole ? "#ef4444" : "#ca8a04"};">${sev10}/10</span><br/>
+                <hr style="margin:5px 0;border:0;border-top:1px solid #cbd5e1;"/>
+                Priority: <b>${h.priority || "HIGH"}</b><br/>
+                Reports: <b>${h.report_count}</b><br/>
+                DBSCAN: <b>${h.confirmed ? "Crowd-Verified" : "Unverified (1 hit)"}</b>
+                <button class="btn-ticket" onclick="openTicket(${h.id})">Open MCC Repair Ticket</button>
+              </div>
+            `;
+
+            if (isPothole && h.confirmed) {
+              const radarIcon = L.divIcon({ className: "", html: `<div class="radar-pin"></div>`, iconSize: [16, 16] });
+              L.marker([h.lat, h.lng], { icon: radarIcon }).bindPopup(popupHtml).addTo(hazardLayer);
+            } else {
+              L.circleMarker([h.lat, h.lng], {
+                radius: h.confirmed ? 10 : 8,
+                color: "#ffffff",
+                weight: 2,
+                fillColor: isPothole ? "#ef4444" : "#eab308",
+                fillOpacity: 0.9,
+              }).bindPopup(popupHtml).addTo(hazardLayer);
+            }
+          });
+
+          document.getElementById("stat-potholes").innerText = potholeCount;
+          document.getElementById("stat-breakers").innerText = breakerCount;
+          updateAmbulanceRoute(hazards);
+        }
+
+        document.getElementById("stat-verified").innerText = stats.verified_clusters || 0;
+        document.getElementById("stat-blocked").innerText = stats.blocked_fakes || 0;
+        document.getElementById("stat-repaired").innerText = stats.repaired_count || 0;
+        document.getElementById("stat-nodes").innerText = stats.active_nodes || 0;
       } catch (err) {
         badge.className = "badge offline";
         badge.innerText = "BACKEND OFFLINE";
       }
     }
 
-    // Demo helper: sends exact JSON contract to POST /api/sensor-window
     let simCounter = 1;
     async function simulateHazard(type) {
       const isPothole = type === "pothole";
@@ -290,8 +667,27 @@
         lat: isPothole ? HOTSPOT_PT[0] : 12.3358 + (Math.random() - 0.5) * 0.001,
         lng: isPothole ? HOTSPOT_PT[1] : 76.6178 + (Math.random() - 0.5) * 0.001,
         speed_kmh: isPothole ? 32.0 : 18.0,
-        z_accel: isPothole ? [0.1, -3.8, 2.4, 0.2] : [0.1, 3.1, -2.0, 0.1],
+        z_accel: isPothole ? [0.1, -0.4, -3.8, 2.6, -1.1, 0.2] : [0.1, 0.6, 3.2, -2.1, 0.5, 0.1],
         gyro_roll: isPothole ? [0.05, 0.65, -0.45, 0.02] : [0.02, 0.12, -0.1, 0.01],
+        timestamp: Math.floor(Date.now() / 1000),
+      };
+
+      await fetch(`${API_BASE}/api/sensor-window`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      fetchHazards();
+    }
+
+    async function simulatePhoneDrop() {
+      const payload = {
+        device_id: "dropped_phone_test",
+        lat: HOTSPOT_PT[0],
+        lng: HOTSPOT_PT[1],
+        speed_kmh: 25.0,
+        z_accel: [0.2, -4.5, 4.2, -3.9, 1.5],
+        gyro_roll: [0.4, 4.8, -5.1, 3.9, 0.8],
         timestamp: Math.floor(Date.now() / 1000),
       };
 
@@ -305,10 +701,12 @@
 
     async function resetDemo() {
       await fetch(`${API_BASE}/api/demo/reset`, { method: "POST" });
+      lastRawReports = 0;
+      lastBlockedFakes = 0;
+      lastHazardsSignature = "";
       fetchHazards();
     }
 
-    // Load real road-snapped routes first, then poll every 0.5 seconds
     loadRealRoutes();
     setInterval(fetchHazards, 500);
   </script>
