@@ -40,7 +40,7 @@ def classify_window(z: List[float], gyro: List[float], speed: float):
     roll_peak = float(np.max(np.abs(gyro))) if gyro else 0.0
     amp = max_val - min_val
 
-    # Sensitive limits so even a small/slight shake is detected
+    # Sensitive limits so small shakes are detected
     if amp < 0.8 and jerk < 0.5:
         return "noise", 0.0
 
@@ -105,6 +105,7 @@ def ingest_window(data: SensorWindow):
         recluster_hazards()
     return {
         "classified_as": label,
+        "hazard_type": label,
         "severity": sev,
         "total_hazards": len(clustered_hazards),
     }

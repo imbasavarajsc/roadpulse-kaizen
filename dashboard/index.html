@@ -89,7 +89,7 @@
   <aside id="sidebar">
     <div class="brand">
       <h1>RoadPulse AI</h1>
-      <span id="conn-badge" class="badge">LIVE · 2s</span>
+      <span id="conn-badge" class="badge">LIVE · 0.5s</span>
     </div>
 
     <div class="card">
@@ -130,7 +130,7 @@
       <h3>Map Legend</h3>
       <div class="legend-item"><span class="dot" style="background:#ef4444;"></span> Pothole (Solid = Confirmed)</div>
       <div class="legend-item"><span class="dot" style="background:#eab308;"></span> Speed Breaker</div>
-      <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> Active Ambulance Route</div>
+      <div class="legend-item"><span class="dot" style="background:#22c55e;"></span> Active Ambulance Route (Real Road)</div>
       <div class="legend-item"><span class="dot" style="background:#f87171;"></span> Blocked Hazard Corridor</div>
     </div>
   </aside>
@@ -141,83 +141,96 @@
   <script>
     const API_BASE = "http://localhost:8000";
 
-    // Center on Mysuru (12.3365, 76.6188)
-    const map = L.map("map").setView([12.3365, 76.6188], 16);
+    // Center on Mysuru (Vijayanagar / Gokulam)
+    const map = L.map("map").setView([12.3365, 76.6188], 15);
 
-    // Fixed map tiles (CARTO Voyager — works without 403 block)
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    // Esri World Street Map — free, no API key required
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "Tiles &copy; Esri",
       maxZoom: 19,
     }).addTo(map);
 
     const hazardLayer = L.layerGroup().addTo(map);
     const routeLayer = L.layerGroup().addTo(map);
 
-    // Sample Ambulance Corridor in Mysuru passing through (12.3365, 76.6188)
+    // Ambulance Start & Emergency Hospital on real Mysuru roads
     const START_PT = [12.3342, 76.6158];
+    const HOTSPOT_PT = [12.3365, 76.6188]; // Main road hazard point
+    const DETOUR_VIA = [12.3335, 76.6215]; // Alternate smooth road via Gokulam side
     const END_PT = [12.3388, 76.6218];
 
-    const DIRECT_ROUTE = [
-      START_PT,
-      [12.3354, 76.6173],
-      [12.3365, 76.6188], // Hazard hotspot
-      [12.3376, 76.6203],
-      END_PT,
-    ];
-
-    const DETOUR_ROUTE = [
-      START_PT,
-      [12.3340, 76.6185],
-      [12.3352, 76.6212],
-      [12.3372, 76.6224],
-      END_PT,
-    ];
-
     // Pin Ambulance Start & Hospital End
-    L.marker(START_PT).addTo(map).bindPopup("<b>Ambulance Dispatch</b>");
-    L.marker(END_PT).addTo(map).bindPopup("<b>Emergency Hospital</b>");
+    L.marker(START_PT).addTo(map).bindPopup("<b>Ambulance Dispatch (Start)</b>");
+    L.marker(END_PT).addTo(map).bindPopup("<b>Emergency Hospital (Destination)</b>");
+
+    // Store real road-snapped routes from OSRM
+    let directRoadCoords = [START_PT, HOTSPOT_PT, END_PT];
+    let detourRoadCoords = [START_PT, DETOUR_VIA, END_PT];
+
+    // Fetch real driving route along actual streets using OSRM
+    async function fetchRoadRoute(waypoints) {
+      const coordStr = waypoints.map((pt) => `${pt[1]},${pt[0]}`).join(";");
+      const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.routes && data.routes.length > 0) {
+          // Convert GeoJSON [lng, lat] to Leaflet [lat, lng]
+          return data.routes[0].geometry.coordinates.map((c) => [c[1], c[0]]);
+        }
+      } catch (e) {
+        console.warn("OSRM routing fallback used:", e);
+      }
+      return waypoints;
+    }
+
+    async function loadRealRoutes() {
+      directRoadCoords = await fetchRoadRoute([START_PT, HOTSPOT_PT, END_PT]);
+      detourRoadCoords = await fetchRoadRoute([START_PT, DETOUR_VIA, END_PT]);
+      fetchHazards();
+    }
 
     function updateAmbulanceRoute(hazards) {
       routeLayer.clearLayers();
 
-      // Check if any confirmed severe pothole is near the direct corridor midpoint
+      // Check if any confirmed severe pothole is near the direct corridor hotspot
       const blockingPothole = hazards.find((h) => {
         if (h.type !== "pothole") return false;
         const isSevereOrConfirmed = h.confirmed || h.severity >= 0.6;
-        const dist = Math.hypot(h.lat - 12.3365, h.lng - 76.6188);
-        return isSevereOrConfirmed && dist < 0.0018;
+        const dist = Math.hypot(h.lat - HOTSPOT_PT[0], h.lng - HOTSPOT_PT[1]);
+        return isSevereOrConfirmed && dist < 0.0022;
       });
 
       const statusEl = document.getElementById("route-status");
 
       if (blockingPothole) {
-        // Dashed red line for blocked corridor
-        L.polyline(DIRECT_ROUTE, {
+        // Dashed red line along the blocked road
+        L.polyline(directRoadCoords, {
           color: "#ef4444",
-          weight: 4,
+          weight: 5,
           dashArray: "8, 8",
-          opacity: 0.75,
+          opacity: 0.8,
         }).addTo(routeLayer);
 
-        // Solid green smooth-corridor detour
-        L.polyline(DETOUR_ROUTE, {
+        // Solid green smooth-corridor detour along real alternate roads
+        L.polyline(detourRoadCoords, {
           color: "#22c55e",
           weight: 6,
           opacity: 0.95,
         }).addTo(routeLayer);
 
         statusEl.className = "detour";
-        statusEl.innerText = "DETOUR ACTIVE — Avoiding Confirmed Severe Pothole";
+        statusEl.innerText = "DETOUR ACTIVE — Rerouted Along Smooth Roads";
       } else {
-        // Clear direct route
-        L.polyline(DIRECT_ROUTE, {
+        // Clear direct driving route along real roads
+        L.polyline(directRoadCoords, {
           color: "#22c55e",
           weight: 6,
-          opacity: 0.9,
+          opacity: 0.95,
         }).addTo(routeLayer);
 
         statusEl.className = "";
-        statusEl.innerText = "CORRIDOR CLEAR — Direct Route Active";
+        statusEl.innerText = "CORRIDOR CLEAR — Direct Road Route Active";
       }
     }
 
@@ -229,7 +242,7 @@
         const hazards = data.hazards || [];
 
         badge.className = "badge";
-        badge.innerText = "LIVE · 2s";
+        badge.innerText = "LIVE · 0.5s";
 
         hazardLayer.clearLayers();
         let potholeCount = 0;
@@ -274,10 +287,9 @@
       const isPothole = type === "pothole";
       const payload = {
         device_id: `demo_phone_${simCounter++}`,
-        lat: isPothole ? 12.3365 : 12.3358 + (Math.random() - 0.5) * 0.001,
-        lng: isPothole ? 76.6188 : 76.6178 + (Math.random() - 0.5) * 0.001,
+        lat: isPothole ? HOTSPOT_PT[0] : 12.3358 + (Math.random() - 0.5) * 0.001,
+        lng: isPothole ? HOTSPOT_PT[1] : 76.6178 + (Math.random() - 0.5) * 0.001,
         speed_kmh: isPothole ? 32.0 : 18.0,
-        // Pothole: drop DOWN first (- then +) | Speed breaker: push UP first (+ then -)
         z_accel: isPothole ? [0.1, -3.8, 2.4, 0.2] : [0.1, 3.1, -2.0, 0.1],
         gyro_roll: isPothole ? [0.05, 0.65, -0.45, 0.02] : [0.02, 0.12, -0.1, 0.01],
         timestamp: Math.floor(Date.now() / 1000),
@@ -296,9 +308,9 @@
       fetchHazards();
     }
 
-    // Poll every 2 seconds
-    fetchHazards();
-    setInterval(fetchHazards, 2000);
+    // Load real road-snapped routes first, then poll every 0.5 seconds
+    loadRealRoutes();
+    setInterval(fetchHazards, 500);
   </script>
 </body>
 </html>
